@@ -68,9 +68,9 @@ console.log('PASS: dashboard — aggregate endpoints only, market freshness, own
 
 /* ---------- officer pages (unchanged features) ---------- */
 assert(/id="fileInput"[^>]*disabled/.test(admin) && admin.indexOf('assets/config.js') < admin.indexOf('assets/admin.js') && admin.includes('assets/crop-import.js'), 'crop import page');
-assert(adminJs.includes("method: 'POST'") && !/localStorage/.test(adminJs) && /noindex/.test(admin), 'POST API, token not in localStorage, noindex');
+assert(adminJs.includes("method: 'POST'") && (adminJs.match(/localStorage\.(setItem|getItem)\(([A-Z_]+|'[a-z_]+')/g) || []).every((x) => /DRAFT_KEY|abm_rec_draft/.test(x)) && /sessionStorage\.removeItem\(TOKEN_KEY\)/.test(adminJs) && /noindex/.test(admin), 'POST API, token not in localStorage (1.9.0: only the record draft is), noindex');
 assert(admin.includes('data-panel="reports"') && admin.includes('id="reportPrint"') && admin.includes('id="reportXlsx"') && admin.includes('id="reportCsv"') && adminJs.includes("'\\ufeff'") && adminJs.includes('ABM_report_'), 'reports');
-assert(admin.includes('id="recForm"') && admin.includes('capture="environment"') && admin.includes('name="confirmed"') && admin.includes('id="recGpsBtn"') && admin.includes('id="recBuyer"') && admin.includes('name="soldTonnes"'), 'recording form');
+assert(admin.includes('id="recForm"') && admin.includes('id="recPhotoInput" accept="image/*" multiple') && admin.includes('name="confirmed"') && admin.includes('id="recGpsBtn"') && admin.includes('id="recBuyer"') && admin.includes('name="soldTonnes"'), 'recording form');
 assert(admin.includes('value="mini"') && admin.includes('id="adminDistrict"') && admin.includes('id="reportTypes"') && admin.includes('id="staffLoginForm"') && admin.includes('id="staffRegForm"'), 'roles, report types, officer sign-in');
 assert(adminJs.includes("record: 'บันทึกวัสดุเหลือใช้ทางการเกษตร', records: 'สรุปผลการส่งเสริม'") && adminJs.includes("reports: 'พิมพ์รายงาน'") && admin.includes('id="recReview"') && (admin.match(/class="adm-recstep-n"/g) || []).length === 4, '1.5.0: menu names, four-step form with a review box');
 assert(/admin: \[\{ key: 'record'[\s\S]*?\{ key: 'account'/.test(adminJs) && (adminJs.match(/\{ key: '(overview|data|reports|users|settings)', label/g) || []).length === 5, 'Admin 4 items, Mini/Super 5 groups');

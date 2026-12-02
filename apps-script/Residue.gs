@@ -466,9 +466,17 @@ function residueSave_(input, s) {
   const newPhotos = Array.isArray(input.photos) ? input.photos : [];
   if (keep.length + newPhotos.length < 1) throw new Error('กรุณาแนบภาพถ่ายการจัดการวัสดุเหลือใช้ทางการเกษตรอย่างน้อย 1 ภาพ');
   if (keep.length + newPhotos.length > RESIDUE_MAX_PHOTOS) throw new Error('แนบภาพได้ไม่เกิน ' + RESIDUE_MAX_PHOTOS + ' ภาพ');
+  // 1.9.0: a new record sent again after a weak-signal timeout is not saved twice (same request key, 6 hours)
+  const reqKey = !existing && /^[A-Za-z0-9-]{8,64}$/.test(String(input.requestId || '')) ? 'rsave:' + s.username + ':' + input.requestId : '';
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    if (reqKey) {
+      const doneId = CacheService.getScriptCache().get(reqKey);
+      const prev = doneId ? residueFindRow_(doneId) : null;
+      if (prev) return { status: 'success', id: prev.id, warnings: v.warnings, record: residuePublicRecord_(prev, residueCtx_(), s), duplicate: true,
+        message: 'บันทึกข้อมูลนี้ไว้แล้วตั้งแต่ครั้งก่อน (ไม่บันทึกซ้ำ) ' + v.area + ' ไร่ (' + v.method + ')' };
+    }
     const now = new Date();
     const recId = existing ? existing.id : 'RR' + Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMddHHmmss') + String(Math.floor(Math.random() * 1000)).padStart(3, '0');
     const added = newPhotos.length ? residueSavePhotos_(newPhotos, recId) : [];
@@ -489,6 +497,7 @@ function residueSave_(input, s) {
       sh.getRange(sh.getLastRow(), 1).setNumberFormat('@');
     }
     invalidateResidue_();
+    if (reqKey) CacheService.getScriptCache().put(reqKey, recId, 21600);
     adminAudit_(s, existing ? 'residue_update' : 'residue_create', recId + ' ' + v.date + ' ต.' + v.subdistrictName + ' อ.' + v.districtName + ' ' + v.cropName + ' ' + v.method + ' ' + v.area + ' ไร่' +
       (v.buyerName ? ' ขายให้ ' + v.buyerName : '') + (v.soldTonnes !== '' ? ' ' + v.soldTonnes + ' ตัน' : ''));
     const rec = residueFindRow_(recId);

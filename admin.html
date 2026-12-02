@@ -4,10 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14532d">
+  <link rel="manifest" href="assets/abm-staff.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/abm-icon-192.png">
+  <link rel="apple-touch-icon" href="assets/abm-icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="ABM เจ้าหน้าที่">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="robots" content="noindex">
   <title>สำหรับเจ้าหน้าที่ · ระบบติดตามการใช้ประโยชน์วัสดุเหลือใช้ทางการเกษตร กำแพงเพชร</title>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- 1.9.0: fonts and icons load without blocking the first paint (slow mobile signal in the field) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
   <link rel="stylesheet" href="assets/dashboard.css?v=1.9.0">
   <link rel="stylesheet" href="assets/admin.css?v=1.9.0">
 </head>
@@ -154,7 +164,7 @@
               <fieldset class="adm-recstep">
                 <legend><span class="adm-recstep-n" aria-hidden="true">4</span>หลักฐาน</legend>
                 <p class="adm-recstep-label">ภาพถ่ายการจัดการ <span class="adm-muted">(1–3 ภาพ)</span></p>
-                <label class="adm-photo-pick"><input type="file" id="recPhotoInput" accept="image/*" capture="environment" multiple><span><i class="fa-solid fa-camera" aria-hidden="true"></i> ถ่ายภาพหรือเลือกภาพ</span></label>
+                <label class="adm-photo-pick"><input type="file" id="recPhotoInput" accept="image/*" multiple><span><i class="fa-solid fa-camera" aria-hidden="true"></i> ถ่ายภาพหรือเลือกภาพ</span></label>
                 <div class="adm-photos" id="recPhotos"></div>
                 <p class="adm-recstep-label">พิกัดแปลง <span class="adm-muted">(ไม่บังคับ)</span></p>
                 <div class="adm-gps">
