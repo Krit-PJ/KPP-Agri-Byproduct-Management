@@ -37,11 +37,9 @@ const ADMIN_METHODS = {
   staffMetaServer: { role: null, fn: function () { return staffMeta_(); } },
   staffRegisterServer: { role: null, fn: function (a) { return staffRegister_(a[0]); } },
   staffLoginServer: { role: null, fn: function (a) { return deviceAttach_(staffLogin_(a[0]), a[0]); } },
-  ssoStaffLoginServer: { role: null, fn: function (a) { return deviceAttach_(ssoStaffLogin_(a[0]), a[0]); } },
-  // 1.7.0 remembered device (30 days): one call to open the officer pages again, no SSO round trip
+  // 1.7.0 remembered device (30 days): one call to open the officer pages again
   deviceResumeServer: { role: null, fn: function (a) { return deviceResume_(a[0]); } },
   deviceForgetAllServer: { role: 'admin', fn: function (a, s) { return deviceForgetAll_(s); } },
-  ssoProvisionServer: { role: null, fn: function (a) { return ssoProvisionServer(a[0]); } },
   adminLogoutServer: { role: 'admin', fn: function (a, s, t) { return adminLogoutServer(t); } },
   adminMeServer: { role: 'admin', fn: function (a, s) { return adminMeServer(s); } },
   adminChangePasswordServer: { role: 'admin', fn: function (a, s) { return adminChangePasswordServer(a[0], s); } },

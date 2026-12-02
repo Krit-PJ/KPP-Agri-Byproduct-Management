@@ -126,7 +126,6 @@
         const r = await window.ABM_STAFF.login(phone, { remember: !!($('staffRemember') && $('staffRemember').checked) });
         state.token = r.token; $('staffLoginError').textContent = '';
         await enterApp(r);
-        showSsoPrev(popSsoPrev());
       } catch (err) {
         // A farmer/buyer number typed here: point to the homepage box instead of "not found".
         if (/^MARKET_ACCOUNT:/.test(err.message)) {
@@ -149,7 +148,7 @@
       } catch (err) {
         const m = String(err.message || '');
         if (/^MARKET_ACCOUNT:/.test(m)) $('regError').innerHTML = esc(m.replace(/^MARKET_ACCOUNT:\s*/, '')) + ' <a href="https://krit-pj.github.io/Green_Gain_Hub-KPP/">ไปที่ Green Gain Hub</a>';
-        else $('regError').textContent = m.replace(/^SSO_REQUIRED:\s*/, '');
+        else $('regError').textContent = m;
       }
     });
   });
@@ -169,16 +168,7 @@
   });
   // 2.4.0: signing out here also signs out of Agri-Risk Map / Smart Agri on this device (shared identity)
   // 1.7.0: signing out on this device also forgets it (the remembered key is removed)
-  $('admLogout').addEventListener('click', async () => { try { await call('adminLogoutServer'); } catch (e) { /* ignore */ } if (window.ABM_SSO) window.ABM_SSO.logout(); window.ABM_STAFF.forgetDevice(); signOut(); });
-  function popSsoPrev() { try { const v = sessionStorage.getItem('abm_sso_prev'); sessionStorage.removeItem('abm_sso_prev'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-  /** "Previous sign-in" notice with a "not me" button, at the top of the officer pages. */
-  function showSsoPrev(prev) {
-    if (!prev || !window.KPP_ID) return;
-    let box = $('admSsoPrev');
-    if (!box) { box = document.createElement('div'); box.id = 'admSsoPrev'; box.style.margin = '0 0 1rem'; $('viewApp').prepend(box); }
-    box.innerHTML = window.KPP_ID.prevHtml(prev);
-    window.KPP_ID.bindPrev(box, (suspended) => { if (suspended) setTimeout(() => signOut('ระงับหมายเลขนี้แล้ว กรุณาติดต่อผู้ดูแลระบบ'), 2500); else box.remove(); });
-  }
+  $('admLogout').addEventListener('click', async () => { try { await call('adminLogoutServer'); } catch (e) { /* ignore */ } window.ABM_STAFF.forgetDevice(); signOut(); });
 
   /* ---------------- navigation ---------------- */
   const loaders = { overview: loadOverview, record: loadRecordView, records: loadRecords, ghg: loadGhg, targets: () => loadTargets(), history: loadHistory, crops: loadCropTypesTable,
@@ -1524,11 +1514,11 @@
   if (!state.token && location.hash === '#admin') loginTab('admin');
   else if (!state.token && location.hash === '#register') loginTab('register');
   if (state.token) {
-    call('adminMeServer').then(async (r) => { await enterApp(r); showSsoPrev(popSsoPrev()); }).catch(() => signOut());
+    call('adminMeServer').then((r) => enterApp(r)).catch(() => signOut());
   } else {
-    // 2.4.2: wake the servers while the officer types the phone number
+    // wake the Apps Script project while the officer types the phone number (cold start is the slowest part)
     const ph = document.getElementById('staffPhone');
-    if (ph && window.ABM_SSO && window.ABM_SSO.warm) ['focus', 'pointerdown'].forEach((ev) => ph.addEventListener(ev, () => window.ABM_SSO.warm(), { passive: true }));
+    if (ph) ['focus', 'pointerdown'].forEach((ev) => ph.addEventListener(ev, () => window.ABM_STAFF.warm(), { passive: true }));
   }
   if (!state.token && window.ABM_STAFF.hasDevice()) {
     // 1.7.0: remembered device → one call opens the officer pages; if the key is refused, fall back to the usual sign-in
@@ -1537,8 +1527,5 @@
       .then((r) => { if (r && r.token) { state.token = r.token; return enterApp(r); } })
       .catch((err) => { const m = String(err.message || ''); $('staffLoginError').textContent = /[ก-๙]/.test(m) && !/DEVICE_EXPIRED/.test(m) ? m : 'การจดจำเครื่องหมดอายุหรือใช้ไม่ได้ กรุณาเข้าสู่ระบบอีกครั้ง'; })
       .finally(() => $('viewLogin').classList.remove('is-resuming'));
-  } else if (!state.token && window.ABM_STAFF.ssoAuto) {
-    // 2.4.0: already signed in on Agri-Risk Map / Smart Agri / GGH on this device → open the officer pages directly
-    window.ABM_STAFF.ssoAuto().then((r) => { if (r && r.token) { state.token = r.token; enterApp(r); } });
   }
 })();
