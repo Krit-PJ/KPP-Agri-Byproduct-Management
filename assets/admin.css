@@ -479,3 +479,21 @@ body.adm { background: radial-gradient(110% 80% at 0% 0%, #e2f0e5 0%, rgba(226,2
 .adm-app > *, .adm-view > *, .adm-ghg-const > *, .adm-form > * { min-width: 0; }
 /* the table box is the containing block of its own screen-reader labels, so they scroll with the table instead of widening the page */
 .adm-table-wrap { position: relative; }
+
+/* ---------- 1.9.0: phones in the field ---------- */
+@media screen and (max-width: 640px) {
+  /* one short user line instead of three; the menu stays at hand instead of the logo bar */
+  body.adm .abm-topbar { position: static; }
+  body.adm .adm-userbar-in.abm-topuser { flex-wrap: nowrap; justify-content: flex-start; gap: .4rem; padding-top: .25rem; padding-bottom: .25rem; }
+  body.adm .abm-topuser #admUserDistrict, body.adm .abm-topuser #admProvince { display: none; }
+  body.adm .adm-userbar-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.adm .adm-userbar-actions { flex: none; gap: .6rem; }
+  body.adm #admNav { position: sticky; top: 0; z-index: 40; }
+  /* report on screen: labels keep a readable width; a wide table scrolls inside its section, never the page */
+  .adm-report-sec { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .adm-report-sec th:first-child, .adm-report-sec td:first-child { min-width: 8.5em; }
+  .adm-report-sec td.num, .adm-report-sec th.num { white-space: nowrap; }
+  /* thumb-sized targets */
+  .adm-recstep input, .adm-recstep select, .adm-form input, .adm-form select { min-height: 44px; font-size: 16px; }
+}
+@media print { body.adm .adm-report-sec { overflow: visible; } }

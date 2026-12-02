@@ -1013,7 +1013,8 @@
     draftTimer = setTimeout(() => {
       const f = $('recForm');
       if (!state.me || res.editing || !f) return;
-      if (!res.crop && !res.method && !f.area.value && !res.photos.length) { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } return; }
+      if (!res.method && !f.area.value && !res.photos.some((p) => p.kind === 'new')) {   // place and crop kept after a save are not a draft
+        try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } return; }
       const d = { v: 1, user: state.me.username, at: Date.now(), crop: res.crop, method: res.method, gps: res.gps, requestId: res.requestId || '', fields: {} };
       DRAFT_FIELDS.forEach((k) => { if (f[k]) d.fields[k] = f[k].value; });
       const photos = res.photos.filter((p) => p.kind === 'new').map((p) => p.data);
