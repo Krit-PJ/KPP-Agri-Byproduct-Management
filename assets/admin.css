@@ -494,6 +494,7 @@ body.adm { background: radial-gradient(110% 80% at 0% 0%, #e2f0e5 0%, rgba(226,2
   .adm-report-sec th:first-child, .adm-report-sec td:first-child { min-width: 8.5em; }
   .adm-report-sec td.num, .adm-report-sec th.num { white-space: nowrap; }
   /* thumb-sized targets */
-  .adm-recstep input, .adm-recstep select, .adm-form input, .adm-form select { min-height: 44px; font-size: 16px; }
+  .adm-recstep input:not([type=checkbox]):not([type=radio]):not([type=file]), .adm-recstep select,
+  .adm-form input:not([type=checkbox]):not([type=radio]):not([type=file]), .adm-form select { min-height: 44px; font-size: 16px; }
 }
 @media print { body.adm .adm-report-sec { overflow: visible; } }
