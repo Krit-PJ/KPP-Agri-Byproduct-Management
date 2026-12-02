@@ -60,7 +60,6 @@ function staffRegister_(input) {
   input = input || {};
   const name = cleanText_(input.name, 120);
   const phone = normalizePhone_(input.phone);
-  if (/^0\d{9}$/.test(phone) && staffIsMarketPhone_(phone)) throw new Error(MARKET_ACCOUNT_MSG);
   const officeType = String(input.officeType || '');
   const province = cleanText_(input.province, 60).replace(/^จังหวัด/, '');
   if (name.length < 4 || !/\s/.test(name)) throw new Error('กรุณากรอกชื่อและนามสกุล');
@@ -78,6 +77,8 @@ function staffRegister_(input) {
     if (staffGroups_().indexOf(group) < 0) throw new Error('กรุณาเลือกกลุ่มของสำนักงานเกษตรจังหวัด');
     if (input.district && names[String(input.district)]) district = String(input.district);
   }
+  // 1.9.1: the Green Gain Hub check (may fetch the feed) runs after the cheap checks, so a typo is answered at once
+  if (staffIsMarketPhone_(phone)) throw new Error(MARKET_ACCOUNT_MSG);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let account;

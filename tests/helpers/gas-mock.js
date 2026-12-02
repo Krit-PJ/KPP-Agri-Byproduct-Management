@@ -147,7 +147,7 @@ function load(options) {
     api, sheets, props, cache, Sheet, drive, feed,
     out: () => last,
     /** Market data changed in Green Gain Hub: drop the 5-minute feed cache (as if 5 minutes passed). */
-    marketChanged() { fresh(); ['fresh', 'stale'].forEach((k) => cache.delete('gghfeed:v2:62:' + k + ':n')); },
+    marketChanged() { fresh(); ['fresh', 'stale'].forEach((k) => cache.delete('gghfeed:v2:62:' + k + ':n')); cache.delete('ggh_mp:v1:n'); },
     post(method, args, token) { fresh(); api.doPost({ postData: { contents: JSON.stringify({ method, args: args || [], token }) } }); return JSON.parse(last.body); },
     /** 1.2.0: officer self-registration waits for approval — register, approve (as a Mini/Super would), then sign in by phone. */
     officer(input) {

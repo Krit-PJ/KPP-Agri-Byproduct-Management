@@ -62,6 +62,14 @@ bad(post('staffRegisterServer', [{ ...reg, phone: '0822222222' }]), /^MARKET_ACC
 bad(post('staffLoginServer', [{ phone: '0822222222' }]), /^MARKET_ACCOUNT:/, 'GGH user is pointed to Green Gain Hub at sign-in');
 bad(post('staffLoginServer', [{ phone: '0899999999' }]), /ลงทะเบียนเจ้าหน้าที่ก่อน/, 'unknown number: register first');
 
+/* 3b. 1.9.1: speed — a number not in Green Gain Hub is answered from the cache, never a forced refetch of the whole feed */
+let feeds = calls.filter((a) => a === 'abm_feed').length;
+r = post('staffRegisterServer', [{ ...reg, phone: '0844444444' }]);
+check(r.ok && r.result.status === 'pending' && calls.filter((a) => a === 'abm_feed').length === feeds, 'genuine registration: no feed fetch (cached list)');
+bad(post('staffLoginServer', [{ phone: '0812340000' }]), /ลงทะเบียนเจ้าหน้าที่ก่อน/, 'typo number answered');
+check(calls.filter((a) => a === 'abm_feed').length === feeds, 'typo number: no feed fetch');
+bad(post('staffRegisterServer', [{ ...reg, name: 'x', phone: '0844444445' }]), /ชื่อและนามสกุล/, 'a form error is answered before the Green Gain Hub check');
+
 /* 4. Mini / Super keep username + password and cannot sign in by phone */
 ok(post('adminSaveServer', [{ username: 'mini1', name: 'มินิ หนึ่ง', role: 'mini', password: 'Mini12345', phone: '0866666666' }], T), 'mini created');
 bad(post('staffLoginServer', [{ phone: '0866666666' }]), /ชื่อผู้ใช้และรหัสผ่าน/, 'Mini cannot sign in by phone');
@@ -74,7 +82,7 @@ bad(post('staffLoginServer', [{ phone: '0811110000' }]), /15 นาที/, 'rep
 /* 6. the old SSO methods are gone */
 ['ssoStaffLoginServer', 'ssoProvisionServer', 'ssoLoginServer'].forEach((m) => bad(post(m, [{ ticket: 'a.b' }]), /Method not allowed/, 'removed: ' + m));
 const h = JSON.parse((api.doGet({ parameter: { api: 'v1', endpoint: 'health' } }), env.out().body));
-check(h.system === 'ABM' && h.apiVersion === '1.9.0', 'health shows ABM 1.9.0: ' + h.apiVersion);
+check(h.system === 'ABM' && h.apiVersion === '1.9.1', 'health shows ABM 1.9.1: ' + h.apiVersion);
 
 /* 7. pages: one call, no central-identity scripts */
 const fs = require('fs'), path = require('path');

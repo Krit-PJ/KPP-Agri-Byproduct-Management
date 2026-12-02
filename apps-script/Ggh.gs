@@ -91,7 +91,7 @@ function gghCacheGet_(name) {
 function gghFeedClear_() {
   const used = Object.keys(GGH_FEED_MEMO_).concat([GGH_HOME_PROVINCE]);
   GGH_FEED_MEMO_ = {};
-  try { CacheService.getScriptCache().removeAll(used.map(function (p) { return GGH_FEED_CACHE + p + ':fresh:n'; })); } catch (err) { /* best effort */ }
+  try { CacheService.getScriptCache().removeAll(used.map(function (p) { return GGH_FEED_CACHE + p + ':fresh:n'; }).concat(['ggh_mp:v1:n'])); } catch (err) { /* best effort */ }
 }
 
 /* ------------------------------ fetch ------------------------------ */
@@ -199,19 +199,30 @@ function gghListingRule_() {
   try { const m = gghFeed_(false).market; return m ? { hideAfterHarvestDays: m.hideAfterHarvestDays, startDate: m.startDate || '' } : null; } catch (err) { return null; }
 }
 
-/** 1.2.0: is this phone a Green Gain Hub farmer/buyer account? (GGH 2.9.0 feed: SHA-256 of user phones; older GGH → false) */
+/** 1.2.0: is this phone a Green Gain Hub farmer/buyer account? (GGH 2.9.0 feed: SHA-256 of user phones; older GGH → false)
+    1.9.1: uses the cached feed only (fresh ≤5 min). It used to force a new fetch of the whole feed for every number not found —
+    i.e. every genuine officer registration and every mistyped number — which took 8–15 s. A farmer who registered in the last
+    few minutes is still caught by the approval step (Mini Super Admin / Super Admin approve every officer registration). */
+const GGH_MARKET_PHONES_CACHE = 'ggh_mp:v1';
+const GGH_MARKET_PHONES_SECONDS = 1800;
+/** SHA-256 list of Green Gain Hub user phones — its own small cache (30 min), so sign-in does not wait for the whole feed. */
+function gghMarketPhones_() {
+  const hit = gghCacheGet_(GGH_MARKET_PHONES_CACHE);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* refetch */ } }
+  let feed = null;
+  try { feed = gghFeed_(false); } catch (err) { return null; }
+  const list = feed && Array.isArray(feed.marketPhones) ? feed.marketPhones : null;
+  if (list) gghCachePut_(GGH_MARKET_PHONES_CACHE, JSON.stringify(list), GGH_MARKET_PHONES_SECONDS);
+  return list;
+}
 function gghIsMarketPhone_(phone) {
   const p = normalizePhone_(phone);
   if (!/^0\d{9}$/.test(p)) return false;
-  let feed = null;
-  try { feed = gghFeed_(false); } catch (err) { return false; }
-  const list = feed && feed.marketPhones;
+  const list = gghMarketPhones_();
   if (!Array.isArray(list)) return false;
   const h = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, p, Utilities.Charset.UTF_8)
     .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
-  if (list.indexOf(h) >= 0) return true;
-  // a farmer who registered a minute ago may not be in the cached copy yet: read once more
-  try { const fresh = gghFeed_(true); return Array.isArray(fresh.marketPhones) && fresh.marketPhones.indexOf(h) >= 0; } catch (err) { return false; }
+  return list.indexOf(h) >= 0;
 }
 
 /* ------------------------------ 1.3.0: executive report (Green Gain Hub 3.2.0) ------------------------------ */
