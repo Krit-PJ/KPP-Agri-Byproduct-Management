@@ -47,10 +47,21 @@
   const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', me: null, types: [], crop: '', file: null, parsed: null, check: null };
 
   /* ---------------- API ---------------- */
+  // 1.9.0: in the field the signal drops — a request never hangs: 45 s for reads, 120 s when photos are sent.
+  const SLOW_METHODS = { residueSaveServer: 1, cropImportCommitServer: 1, reportDataServer: 1 };
   async function call(method, ...args) {
     if (!API) throw new Error('ยังไม่ได้ตั้งค่า SHEETS_API_URL ใน assets/config.js');
-    const res = await fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ method, args, token: state.token }) });
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('ไม่มีสัญญาณอินเทอร์เน็ต' + (method === 'residueSaveServer' ? ' ข้อมูลที่กรอกยังอยู่ในหน้านี้' : '') + ' ลองใหม่เมื่อมีสัญญาณ');
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), SLOW_METHODS[method] ? 120000 : 45000) : 0;
+    let res;
+    try {
+      res = await fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ method, args, token: state.token }), signal: ctl ? ctl.signal : undefined });
+    } catch (err) {
+      throw new Error((err && err.name === 'AbortError' ? 'เครือข่ายช้าเกินไป' : 'เชื่อมต่อไม่สำเร็จ (สัญญาณอ่อนหรือขาดหาย)') +
+        (method === 'residueSaveServer' ? ' ข้อมูลที่กรอกยังอยู่ในหน้านี้ กดบันทึกอีกครั้งได้เลย ระบบไม่บันทึกซ้ำ' : ' กรุณาลองใหม่อีกครั้ง'));
+    } finally { clearTimeout(timer); }
     if (!res.ok) throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ (HTTP ' + res.status + ')');
     const data = await res.json();
     if (!data.ok) {
@@ -126,7 +137,6 @@
         const r = await window.ABM_STAFF.login(phone, { remember: !!($('staffRemember') && $('staffRemember').checked) });
         state.token = r.token; $('staffLoginError').textContent = '';
         await enterApp(r);
-        showSsoPrev(popSsoPrev());
       } catch (err) {
         // A farmer/buyer number typed here: point to the homepage box instead of "not found".
         if (/^MARKET_ACCOUNT:/.test(err.message)) {
@@ -149,7 +159,7 @@
       } catch (err) {
         const m = String(err.message || '');
         if (/^MARKET_ACCOUNT:/.test(m)) $('regError').innerHTML = esc(m.replace(/^MARKET_ACCOUNT:\s*/, '')) + ' <a href="https://krit-pj.github.io/Green_Gain_Hub-KPP/">ไปที่ Green Gain Hub</a>';
-        else $('regError').textContent = m.replace(/^SSO_REQUIRED:\s*/, '');
+        else $('regError').textContent = m;
       }
     });
   });
@@ -169,16 +179,7 @@
   });
   // 2.4.0: signing out here also signs out of Agri-Risk Map / Smart Agri on this device (shared identity)
   // 1.7.0: signing out on this device also forgets it (the remembered key is removed)
-  $('admLogout').addEventListener('click', async () => { try { await call('adminLogoutServer'); } catch (e) { /* ignore */ } if (window.ABM_SSO) window.ABM_SSO.logout(); window.ABM_STAFF.forgetDevice(); signOut(); });
-  function popSsoPrev() { try { const v = sessionStorage.getItem('abm_sso_prev'); sessionStorage.removeItem('abm_sso_prev'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-  /** "Previous sign-in" notice with a "not me" button, at the top of the officer pages. */
-  function showSsoPrev(prev) {
-    if (!prev || !window.KPP_ID) return;
-    let box = $('admSsoPrev');
-    if (!box) { box = document.createElement('div'); box.id = 'admSsoPrev'; box.style.margin = '0 0 1rem'; $('viewApp').prepend(box); }
-    box.innerHTML = window.KPP_ID.prevHtml(prev);
-    window.KPP_ID.bindPrev(box, (suspended) => { if (suspended) setTimeout(() => signOut('ระงับหมายเลขนี้แล้ว กรุณาติดต่อผู้ดูแลระบบ'), 2500); else box.remove(); });
-  }
+  $('admLogout').addEventListener('click', async () => { try { await call('adminLogoutServer'); } catch (e) { /* ignore */ } window.ABM_STAFF.forgetDevice(); try { localStorage.removeItem('abm_rec_draft'); } catch (e) { /* ignore */ } signOut(); });
 
   /* ---------------- navigation ---------------- */
   const loaders = { overview: loadOverview, record: loadRecordView, records: loadRecords, ghg: loadGhg, targets: () => loadTargets(), history: loadHistory, crops: loadCropTypesTable,
@@ -721,7 +722,10 @@
     document.body.classList.toggle('print-all-landscape', o === 'landscape');
     document.body.classList.add('is-printing-report');
     logExport('print');
-    setTimeout(() => { window.print(); document.body.classList.remove('is-printing-report'); }, 50);
+    // 1.9.0: on phones window.print() returns before the page is laid out — keep the print styling until afterprint
+    const done = () => { document.body.classList.remove('is-printing-report'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { window.print(); if (!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) setTimeout(done, 0); }, 50);
   });
 
   $('reportCsv').addEventListener('click', () => {
@@ -847,6 +851,7 @@
     requestAnimationFrame(renderReview);
     fillBuyers();
     renderRecChips();
+    restoreDraft();
     if (!res.gpsTried) { res.gpsTried = true; getGps(); }
   }
   function fillRecSubs(keep) {
@@ -938,7 +943,7 @@
       row('วิธีจัดการ', method, true) + row('พื้นที่', area > 0 ? fmt(area, 2) + ' ไร่' : '', true) +
       row('ภาพถ่าย', res.photos.length ? res.photos.length + ' ภาพ' : '', true) + row('พิกัด', res.gps ? 'มี' : '', false);
   }
-  ['input', 'change', 'click'].forEach((ev) => $('recForm').addEventListener(ev, () => requestAnimationFrame(renderReview)));
+  ['input', 'change', 'click'].forEach((ev) => $('recForm').addEventListener(ev, () => { requestAnimationFrame(renderReview); saveDraft(); }));
 
   /* GPS: requested automatically once, retry by button; optional. */
   function getGps() {
@@ -959,18 +964,19 @@
   $('recGpsBtn').addEventListener('click', getGps);
   $('recGpsClear').addEventListener('click', () => { res.gps = null; $('recGps').textContent = 'ไม่บันทึกพิกัด'; $('recGpsClear').classList.add('hidden'); });
 
-  /* Photos are re-encoded in the browser: ≤1600 px JPEG, which also drops EXIF (location) data. */
+  /* Photos are re-encoded in the browser: ≤1280 px JPEG (1.9.0: was 1600 — about half the upload on a weak signal),
+     which also drops EXIF (location) data. */
   function shrink(file) {
     return new Promise((resolve, reject) => {
       const img = new Image(), url = URL.createObjectURL(file);
       img.onload = () => {
-        let max = 1600, q = 0.82, out = '';
+        let max = 1280, q = 0.78, out = '';
         for (let i = 0; i < 4; i++) {
           const k = Math.min(1, max / Math.max(img.width, img.height));
           const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
           c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
           out = c.toDataURL('image/jpeg', q);
-          if (out.length < 1500000) break;
+          if (out.length < 550000) break;   // ≈ 400 KB per photo
           max = Math.round(max * 0.8); q -= 0.08;
         }
         URL.revokeObjectURL(url); resolve(out);
@@ -993,11 +999,52 @@
     $('recPhotos').innerHTML = res.photos.map((p, i) => `<figure>${p.url ? `<img src="${p.url}" alt="ภาพที่ ${i + 1}">` : `<span class="adm-photo-wait">ภาพเดิม ${i + 1}</span>`}
       <button type="button" data-rm="${i}" aria-label="ลบภาพที่ ${i + 1}">×</button></figure>`).join('');
     $('recPhotos').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { res.photos.splice(Number(b.dataset.rm), 1); renderPhotos(); }));
-    renderReview();
+    renderReview(); saveDraft();
   }
 
+
+  /* 1.9.0: draft of the record being filled in, kept on this device. On phones the browser tab is often reloaded
+     after the camera closes, and the signal can drop — the form (photos included) comes back instead of being lost. */
+  const DRAFT_KEY = 'abm_rec_draft';
+  const DRAFT_FIELDS = ['date', 'district', 'subdistrict', 'cropOther', 'methodOther', 'area', 'note', 'buyerId', 'soldTonnes'];
+  let draftTimer = 0;
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      const f = $('recForm');
+      if (!state.me || res.editing || !f) return;
+      if (!res.method && !f.area.value && !res.photos.some((p) => p.kind === 'new')) {   // place and crop kept after a save are not a draft
+        try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } return; }
+      const d = { v: 1, user: state.me.username, at: Date.now(), crop: res.crop, method: res.method, gps: res.gps, requestId: res.requestId || '', fields: {} };
+      DRAFT_FIELDS.forEach((k) => { if (f[k]) d.fields[k] = f[k].value; });
+      const photos = res.photos.filter((p) => p.kind === 'new').map((p) => p.data);
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({ photos }, d))); }
+      catch (e) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({ photos: [] }, d))); } catch (e2) { /* storage full or private mode */ } }
+    }, 400);
+  }
+  function clearDraft() { clearTimeout(draftTimer); try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
+  function restoreDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !state.me || d.user !== state.me.username || Date.now() - d.at > 3 * 864e5) { if (d) clearDraft(); return false; }
+    const f = $('recForm');
+    if (res.editing || res.photos.length || f.area.value) return false;
+    if (d.fields.district && f.district) f.district.value = d.fields.district;
+    fillRecSubs(d.fields.subdistrict);
+    DRAFT_FIELDS.forEach((k) => { if (k !== 'district' && k !== 'subdistrict' && f[k] && d.fields[k] !== undefined) f[k].value = d.fields[k]; });
+    res.crop = d.crop || ''; res.method = d.method || ''; res.requestId = d.requestId || '';
+    if (d.gps) { res.gps = d.gps; res.gpsTried = true; }
+    res.photos = (d.photos || []).map((data) => ({ kind: 'new', data, url: data }));
+    fillBuyers(d.fields.buyerId || '');
+    renderPhotos(); renderRecChips(); renderReview();
+    toast('กู้ข้อมูลที่กรอกค้างไว้แล้ว' + ((d.photos || []).length ? '' : ' (แนบภาพใหม่อีกครั้ง)'));
+    return true;
+  }
+  /** 1.9.0: one key per record being filled in — a resend after a timeout is recognised and not saved twice. */
+  function newRequestId() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
   function resetRecForm(keepPlace) {
     const f = $('recForm');
+    res.requestId = ''; clearDraft();
     const keep = { date: f.date.value, district: f.district.value, sub: f.subdistrict.value };
     f.reset(); res.photos = []; res.method = ''; res.editing = null;
     if (keepPlace) { f.date.value = keep.date; f.district.value = keep.district; fillRecSubs(keep.sub); } else { res.crop = ''; f.date.value = res.meta ? res.meta.today : ''; fillRecSubs(); }
@@ -1027,7 +1074,8 @@
       photos: res.photos.filter((p) => p.kind === 'new').map((p, i) => ({ name: 'photo' + (i + 1) + '.jpg', mime: 'image/jpeg', data: p.data })),
       keepPhotos: res.photos.filter((p) => p.kind === 'keep').map((p) => p.index),
       custom: custom.mb || custom.fresh ? custom : null, note: f.note.value.trim(), confirmed: true,
-      buyerId: f.buyerId.value, soldTonnes: f.soldTonnes.value
+      buyerId: f.buyerId.value, soldTonnes: f.soldTonnes.value,
+      requestId: res.editing ? undefined : (res.requestId || (res.requestId = newRequestId()))
     };
     const editing = !!res.editing;
     busy($('recSave'), 'กำลังบันทึก…', async () => {
@@ -1524,11 +1572,11 @@
   if (!state.token && location.hash === '#admin') loginTab('admin');
   else if (!state.token && location.hash === '#register') loginTab('register');
   if (state.token) {
-    call('adminMeServer').then(async (r) => { await enterApp(r); showSsoPrev(popSsoPrev()); }).catch(() => signOut());
+    call('adminMeServer').then((r) => enterApp(r)).catch(() => signOut());
   } else {
-    // 2.4.2: wake the servers while the officer types the phone number
+    // wake the Apps Script project while the officer types the phone number (cold start is the slowest part)
     const ph = document.getElementById('staffPhone');
-    if (ph && window.ABM_SSO && window.ABM_SSO.warm) ['focus', 'pointerdown'].forEach((ev) => ph.addEventListener(ev, () => window.ABM_SSO.warm(), { passive: true }));
+    if (ph) ['focus', 'pointerdown'].forEach((ev) => ph.addEventListener(ev, () => window.ABM_STAFF.warm(), { passive: true }));
   }
   if (!state.token && window.ABM_STAFF.hasDevice()) {
     // 1.7.0: remembered device → one call opens the officer pages; if the key is refused, fall back to the usual sign-in
@@ -1537,8 +1585,5 @@
       .then((r) => { if (r && r.token) { state.token = r.token; return enterApp(r); } })
       .catch((err) => { const m = String(err.message || ''); $('staffLoginError').textContent = /[ก-๙]/.test(m) && !/DEVICE_EXPIRED/.test(m) ? m : 'การจดจำเครื่องหมดอายุหรือใช้ไม่ได้ กรุณาเข้าสู่ระบบอีกครั้ง'; })
       .finally(() => $('viewLogin').classList.remove('is-resuming'));
-  } else if (!state.token && window.ABM_STAFF.ssoAuto) {
-    // 2.4.0: already signed in on Agri-Risk Map / Smart Agri / GGH on this device → open the officer pages directly
-    window.ABM_STAFF.ssoAuto().then((r) => { if (r && r.token) { state.token = r.token; enterApp(r); } });
   }
 })();

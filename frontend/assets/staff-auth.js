@@ -1,4 +1,5 @@
 /* ABM 1.0.0 (from Green Gain Hub 2.4.0) (since 2.2.1) — officer sign-in by phone and self-registration, shared by the homepage popup and admin.html.
+   1.9.0: separated from the central identity — sign-in and registration are one call to this system's Apps Script.
    A form uses the field names name, phone, officeType, group, district, province; the group and district fields sit
    inside elements marked data-reg="group" / data-reg="district" so they can be shown for the chosen office type. */
 (function () {
@@ -65,28 +66,12 @@
     return { input, missing };
   }
 
-  /** Signs in by phone; the session token is kept for admin.html (same tab).
-      2.4.0: through the central identity (SSO) when available; the old phone sign-in is the fallback. */
+  /** Signs in by phone at ABM (one call); the session token is kept for admin.html (same tab).
+      1.9.0: no central identity any more — separated so the sign-in is fast on a phone in the field. */
   async function login(phone, opts) {
     const remember = !!(opts && opts.remember);
     const p = digits(phone);
     if (!/^0\d{9}$/.test(p)) throw new Error('กรุณากรอกหมายเลขโทรศัพท์ 10 หลัก');
-    const S = window.ABM_SSO;
-    if (S && S.available()) {
-      try {
-        const { id, result } = await S.staff(p, call, remember);
-        if (result.status === 'need_register') throw new Error('ไม่พบหมายเลขนี้ กรุณาลงทะเบียนเจ้าหน้าที่ก่อน');
-        if (result.status === 'market_user') throw new Error('MARKET_ACCOUNT: ' + result.message);
-        sessionStorage.setItem(TOKEN_KEY, result.token); store.set(result.device || '');
-        result.prevLogin = id && id.prevLogin;
-        // shown once on the officer pages ("previous sign-in" + "not me"), also after the homepage popup redirects there
-        if (result.prevLogin) sessionStorage.setItem('abm_sso_prev', JSON.stringify(result.prevLogin)); else sessionStorage.removeItem('abm_sso_prev');
-        return result;
-      } catch (err) {
-        if (err.code === 'not_found') throw new Error('ไม่พบหมายเลขนี้ กรุณาลงทะเบียนเจ้าหน้าที่ก่อน');
-        if (!S.fallback(err)) throw err;
-      }
-    }
     const r = await call('staffLoginServer', { phone: p, remember });
     sessionStorage.setItem(TOKEN_KEY, r.token); store.set(r.device || '');
     return r;
@@ -100,27 +85,19 @@
     catch (err) { if (!/Failed to fetch|NetworkError|Load failed|HTTP 5/i.test(String(err.message))) store.set(''); throw err; }
   }
 
-  /** 1.2.0: registering proves the phone through the central identity (a one-use ticket), then waits for approval.
-      Returns { status: 'pending', message } — no session until a Mini Super Admin / Super Admin approves. */
+  /** Registers an officer (1.9.0: at ABM only). Returns { status: 'pending', message } — no session until a
+      Mini Super Admin / Super Admin approves. */
   async function register(input) {
-    const S = window.ABM_SSO;
-    const body = Object.assign({}, input);
-    if (S && S.available()) body.ticket = await S.registerTicket(input);
-    const r = await call('staffRegisterServer', body);
-    if (r && r.token) sessionStorage.setItem(TOKEN_KEY, r.token);   // only when SSO is off (old behaviour)
-    return r;
+    return call('staffRegisterServer', Object.assign({}, input));
   }
 
-  /** admin.html: signed in elsewhere on this device → open the officer session without typing again. */
-  async function ssoAuto() {
-    const S = window.ABM_SSO;
-    if (!S || sessionStorage.getItem(TOKEN_KEY)) return null;
-    const ticket = await S.autoTicket('abm-staff-sso-tried');
-    if (!ticket) return null;
-    try { const r = await call('ssoStaffLoginServer', { ticket }); if (r && r.token) { sessionStorage.setItem(TOKEN_KEY, r.token); return r; } } catch (e) { /* not an officer here */ }
-    return null;
+  /** Wakes the Apps Script project while the person is typing (a cold start is the slowest part of signing in). */
+  let warmed = 0;
+  function warm() {
+    if (!API || Date.now() - warmed < 300000) return; warmed = Date.now();
+    try { fetch(API + (API.includes('?') ? '&' : '?') + 'api=v1&endpoint=health', { cache: 'no-store' }).catch(() => {}); } catch (e) { /* ignore */ }
   }
 
-  window.ABM_STAFF = { TOKEN_KEY, call, loadMeta, prepareRegister, syncOffice, readRegister, login, register, ssoAuto, digits, resume,
+  window.ABM_STAFF = { TOKEN_KEY, call, loadMeta, prepareRegister, syncOffice, readRegister, login, register, warm, digits, resume,
     hasSession: () => !!sessionStorage.getItem(TOKEN_KEY), hasDevice: () => !!store.get(), forgetDevice: () => store.set('') };
 })();

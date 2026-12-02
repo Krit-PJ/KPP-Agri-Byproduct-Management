@@ -10,9 +10,12 @@
  *   - every registration and sign-in is written to admin_log; Super/Mini can disable an account at once
  *
  * 1.2.0 (21 พ.ย. 2569):
- *   - registering needs a central-identity ticket (proves the phone is the person's) unless SSO_MODE = off
+ *   - (until 1.8.x) registering needed a central-identity ticket — removed in 1.9.0, see below
  *   - farmers and buyers (Green Gain Hub) cannot register here — they use Green Gain Hub only
  *   - a new registration waits for Mini Super Admin / Super Admin approval (status "pending") before it can sign in
+ *
+ * 1.9.0 (2 ธ.ค. 2569): separated from the central identity (owner's choice) — register and sign in with the phone
+ * number at ABM only, one API call. Approval, lockout, admin_log and the 30-day remembered device stay.
  */
 const STAFF_PENDING_MSG = 'บัญชีนี้รอผู้ดูแลระบบ (Mini Super Admin / Super Admin) อนุมัติ จึงจะเข้าใช้งานได้'
 
@@ -56,15 +59,8 @@ function staffFindByPhone_(phone) {
 function staffRegister_(input) {
   input = input || {};
   const name = cleanText_(input.name, 120);
-  let phone = normalizePhone_(input.phone);
-  let person = null;
-  if (ggSsoMode_() !== 'off') {
-    if (!input.ticket) throw new Error('SSO_REQUIRED: กรุณาลงทะเบียนผ่านตัวตนกลาง (โหลดหน้าเว็บใหม่แล้วลองอีกครั้ง)');
-    person = ssoRedeem_(input.ticket);
-    if (phone && phone !== person.phone) throw new Error('หมายเลขโทรศัพท์ไม่ตรงกับตัวตนที่ยืนยัน');
-    phone = person.phone;
-  }
-  if (/^0\d{9}$/.test(phone) && ssoIsMarketUser_(person || { phone: phone })) throw new Error(MARKET_ACCOUNT_MSG);
+  const phone = normalizePhone_(input.phone);
+  if (/^0\d{9}$/.test(phone) && staffIsMarketPhone_(phone)) throw new Error(MARKET_ACCOUNT_MSG);
   const officeType = String(input.officeType || '');
   const province = cleanText_(input.province, 60).replace(/^จังหวัด/, '');
   if (name.length < 4 || !/\s/.test(name)) throw new Error('กรุณากรอกชื่อและนามสกุล');
@@ -99,13 +95,12 @@ function staffRegister_(input) {
     lock.releaseLock();
   }
   adminAudit_({ username: account.username, name: name, role: 'admin' }, 'staff_register',
-    'ลงทะเบียนเจ้าหน้าที่ (รออนุมัติ): ' + name + ' ' + maskPhone_(phone) + ' ' + staffOfficeLabel_(account) + (person ? ' · ยืนยันผ่านตัวตนกลาง' : ''));
+    'ลงทะเบียนเจ้าหน้าที่ (รออนุมัติ): ' + name + ' ' + maskPhone_(phone) + ' ' + staffOfficeLabel_(account));
   return { status: 'pending', phone: phone,
     message: 'ส่งคำขอลงทะเบียนแล้ว รอผู้ดูแลระบบ (Mini Super Admin / Super Admin) อนุมัติ เมื่ออนุมัติแล้วเข้าสู่ระบบด้วยหมายเลขโทรศัพท์นี้' };
 }
 
 function staffLogin_(input) {
-  if (typeof ssoGuardLegacy_ === 'function') ssoGuardLegacy_();   // 2.4.0 (Sso.gs): closed only when SSO_MODE = required
   const phone = normalizePhone_(input && input.phone);
   if (!/^0\d{9}$/.test(phone)) throw new Error('หมายเลขโทรศัพท์ต้องมี 10 หลัก');
   const cache = CacheService.getScriptCache();
@@ -116,7 +111,7 @@ function staffLogin_(input) {
   if (a && a.status === 'pending') throw new Error(STAFF_PENDING_MSG);
   if (!a || a.status !== 'active') {
     cache.put(failKey, String(fails + 1), ADMIN_LOCK_SECONDS);
-    if (!a && gghIsMarketPhone_(phone)) throw new Error(MARKET_ACCOUNT_MSG);
+    if (!a && staffIsMarketPhone_(phone)) throw new Error(MARKET_ACCOUNT_MSG);
     throw new Error(a ? 'บัญชีนี้ถูกระงับ กรุณาติดต่อผู้ดูแลระบบ' : 'ไม่พบหมายเลขนี้ กรุณาลงทะเบียนเจ้าหน้าที่ก่อน');
   }
   if (a.role !== 'admin') throw new Error('บัญชี ' + roleLabel_(a.role) + ' เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน');
